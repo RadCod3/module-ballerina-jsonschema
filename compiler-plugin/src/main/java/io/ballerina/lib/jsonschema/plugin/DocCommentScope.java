@@ -1,0 +1,48 @@
+/*
+ * Copyright (c) 2026, WSO2 LLC. (http://www.wso2.com).
+ *
+ * WSO2 LLC. licenses this file to you under the Apache License,
+ * Version 2.0 (the "License"); you may not use this file except
+ * in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+package io.ballerina.lib.jsonschema.plugin;
+
+import io.ballerina.projects.Document;
+
+/**
+ * Limits which doc comments {@link DocCommentModificationTask} copies into annotations, for a compiler plugin that runs
+ * the task for its own types only.
+ *
+ * @since 0.1.0
+ */
+public interface DocCommentScope {
+
+    /**
+     * Returns whether to annotate a type definition and its record fields.
+     *
+     * @param document the document that defines the type
+     * @param typeName the unescaped type name
+     * @return true to annotate it
+     */
+    boolean includesType(Document document, String typeName);
+
+    /**
+     * Returns whether to annotate the fields of records written inline in a function's signature and body.
+     *
+     * @param document     the document that defines the function
+     * @param functionName the unescaped function name
+     * @return true to annotate them
+     */
+    boolean includesFunction(Document document, String functionName);
+}

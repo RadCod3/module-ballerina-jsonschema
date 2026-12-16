@@ -23,6 +23,7 @@ import io.ballerina.compiler.syntax.tree.ImportDeclarationNode;
 import io.ballerina.compiler.syntax.tree.ModulePartNode;
 import io.ballerina.compiler.syntax.tree.NodeFactory;
 import io.ballerina.compiler.syntax.tree.NodeList;
+import io.ballerina.compiler.syntax.tree.NodeParser;
 import io.ballerina.projects.Document;
 import io.ballerina.projects.DocumentId;
 import io.ballerina.projects.Module;
@@ -43,6 +44,21 @@ import java.util.Optional;
  * @since 0.1.0
  */
 public class DocCommentModificationTask implements ModifierTask<SourceModifierContext> {
+    private final DocCommentScope scope;
+
+    /** Annotates every documented type of the package. */
+    public DocCommentModificationTask() {
+        this(null);
+    }
+
+    /**
+     * Annotates only what the scope includes.
+     *
+     * @param scope the types and functions to annotate, or null for all of them
+     */
+    public DocCommentModificationTask(DocCommentScope scope) {
+        this.scope = scope;
+    }
 
     @Override
     public void modify(SourceModifierContext modifierContext) {
@@ -53,13 +69,13 @@ public class DocCommentModificationTask implements ModifierTask<SourceModifierCo
         for (ModuleId moduleId : currentPackage.moduleIds()) {
             Module module = currentPackage.module(moduleId);
             for (DocumentId documentId : module.documentIds()) {
-                TextDocument modified = modifyDocument(module.document(documentId));
+                TextDocument modified = modifyDocument(module.document(documentId), scope);
                 if (modified != null) {
                     modifierContext.modifySourceFile(modified, documentId);
                 }
             }
             for (DocumentId documentId : module.testDocumentIds()) {
-                TextDocument modified = modifyDocument(module.document(documentId));
+                TextDocument modified = modifyDocument(module.document(documentId), scope);
                 if (modified != null) {
                     modifierContext.modifyTestSourceFile(modified, documentId);
                 }
@@ -70,21 +86,25 @@ public class DocCommentModificationTask implements ModifierTask<SourceModifierCo
     /**
      * Returns the modified text document, or {@code null} if the document doesn't need to be modified.
      */
-    static TextDocument modifyDocument(Document document) {
+    static TextDocument modifyDocument(Document document, DocCommentScope scope) {
         ModulePartNode modulePartNode = document.syntaxTree().rootNode();
         Optional<ImportDeclarationNode> jsonSchemaImport = Utils.findJsonSchemaImport(modulePartNode.imports());
-        if (jsonSchemaImport.isEmpty()) {
+        // Without a scope, only modules that import the library are annotated. With one, the caller decides, and
+        // a module without the import gets one under a prefix no other import binds.
+        boolean missingImport = jsonSchemaImport.isEmpty();
+        if (missingImport && scope == null) {
             return null;
         }
-        String prefix = Utils.importPrefix(jsonSchemaImport.get());
+        String prefix = missingImport ? Utils.availablePrefix(modulePartNode.imports())
+                : Utils.importPrefix(jsonSchemaImport.get());
         // A module that only declares types imports the library with `as _` (a named import would be unused). The
         // generated annotations need a prefix, so the import gets one.
-        boolean unnamedImport = Utils.UNUSED_PREFIX.equals(prefix);
+        boolean unnamedImport = !missingImport && Utils.UNUSED_PREFIX.equals(prefix);
         if (unnamedImport) {
             prefix = Utils.availablePrefix(modulePartNode.imports());
         }
         SemanticModel semanticModel = document.module().getCompilation().getSemanticModel();
-        DocCommentModifier modifier = new DocCommentModifier(prefix, semanticModel, document);
+        DocCommentModifier modifier = new DocCommentModifier(prefix, semanticModel, document, scope);
         ModulePartNode newRoot = (ModulePartNode) modulePartNode.apply(modifier);
         if (!modifier.isModified()) {
             // Nothing added, so an `as _` import stays as it is (a named prefix would be unused).
@@ -92,6 +112,11 @@ public class DocCommentModificationTask implements ModifierTask<SourceModifierCo
         }
         if (unnamedImport) {
             newRoot = newRoot.modify().withImports(renameImport(newRoot.imports(), prefix)).apply();
+        }
+        if (missingImport) {
+            newRoot = newRoot.modify().withImports(newRoot.imports().add(NodeParser.parseImportDeclaration(
+                    "import " + Utils.BALLERINA_ORG_NAME + "/" + Utils.JSONSCHEMA_MODULE_NAME + " as " + prefix
+                            + ";" + System.lineSeparator()))).apply();
         }
         return document.syntaxTree().modifyWith(newRoot).textDocument();
     }

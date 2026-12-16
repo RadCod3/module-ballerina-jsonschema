@@ -20,6 +20,7 @@ package io.ballerina.lib.jsonschema.plugin;
 
 import io.ballerina.compiler.api.SemanticModel;
 import io.ballerina.compiler.syntax.tree.AnnotationNode;
+import io.ballerina.compiler.syntax.tree.FunctionDefinitionNode;
 import io.ballerina.compiler.syntax.tree.MetadataNode;
 import io.ballerina.compiler.syntax.tree.NodeFactory;
 import io.ballerina.compiler.syntax.tree.NodeList;
@@ -59,10 +60,31 @@ class DocCommentModifier extends TreeModifier {
     /** Number of record fields being visited (0 when visiting the top level of a type definition). */
     private int fieldDepth = 0;
     private boolean modified = false;
+    private final Document document;
+    private final DocCommentScope scope;
+    /** Whether the node being visited is one the scope includes; always true without a scope. */
+    private boolean inScope;
 
-    DocCommentModifier(String prefix, SemanticModel semanticModel, Document document) {
+    DocCommentModifier(String prefix, SemanticModel semanticModel, Document document, DocCommentScope scope) {
         this.prefix = prefix;
         this.safeDefaults = new SafeDefaultChecker(semanticModel, document);
+        this.document = document;
+        this.scope = scope;
+        this.inScope = scope == null;
+    }
+
+    @Override
+    public FunctionDefinitionNode transform(FunctionDefinitionNode node) {
+        if (scope == null) {
+            return super.transform(node);
+        }
+        boolean outer = inScope;
+        inScope = scope.includesFunction(document, DocComment.unescapeIdentifier(node.functionName().text()));
+        try {
+            return super.transform(node);
+        } finally {
+            inScope = outer;
+        }
     }
 
     boolean isModified() {
@@ -71,6 +93,19 @@ class DocCommentModifier extends TreeModifier {
 
     @Override
     public TypeDefinitionNode transform(TypeDefinitionNode node) {
+        if (scope == null) {
+            return annotate(node);
+        }
+        boolean outer = inScope;
+        inScope = scope.includesType(document, DocComment.unescapeIdentifier(node.typeName().text()));
+        try {
+            return inScope ? annotate(node) : node;
+        } finally {
+            inScope = outer;
+        }
+    }
+
+    private TypeDefinitionNode annotate(TypeDefinitionNode node) {
         DocComment doc = DocComment.parse(node.metadata());
         typeFieldDocs = doc.parameters();
         TypeDefinitionNode updated = super.transform(node);
@@ -96,6 +131,9 @@ class DocCommentModifier extends TreeModifier {
 
     @Override
     public RecordFieldNode transform(RecordFieldNode node) {
+        if (!inScope) {
+            return node;
+        }
         fieldDepth++;
         RecordFieldNode updated = super.transform(node);
         fieldDepth--;
@@ -109,6 +147,9 @@ class DocCommentModifier extends TreeModifier {
 
     @Override
     public RecordFieldWithDefaultValueNode transform(RecordFieldWithDefaultValueNode node) {
+        if (!inScope) {
+            return node;
+        }
         // The semantic model works on the original (unmodified) nodes.
         boolean safeDefault = safeDefaults.isSafe(node.expression());
         fieldDepth++;
