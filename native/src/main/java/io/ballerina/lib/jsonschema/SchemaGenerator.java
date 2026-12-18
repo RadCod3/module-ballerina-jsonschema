@@ -40,6 +40,8 @@ import io.ballerina.runtime.api.values.BMap;
 import io.ballerina.runtime.api.values.BString;
 import io.ballerina.runtime.api.values.BTypedesc;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -136,9 +138,10 @@ public final class SchemaGenerator {
      */
     private static String namedKey(Type type) {
         int tag = type.getTag();
-        boolean nameable = tag == TypeTags.TYPE_REFERENCED_TYPE_TAG || tag == TypeTags.RECORD_TYPE_TAG
-                || tag == TypeTags.UNION_TAG || tag == TypeTags.TUPLE_TAG;
-        if (!nameable || !IDENTIFIER.matcher(type.getName()).matches()) {
+        // Type references always denote a definition, including names with escaped punctuation.
+        // Only structural types need the anonymous-name heuristic.
+        boolean structural = tag == TypeTags.RECORD_TYPE_TAG || tag == TypeTags.UNION_TAG || tag == TypeTags.TUPLE_TAG;
+        if (tag != TypeTags.TYPE_REFERENCED_TYPE_TAG && !(structural && IDENTIFIER.matcher(type.getName()).matches())) {
             return null;
         }
         Module module = type.getPackage();
@@ -155,7 +158,14 @@ public final class SchemaGenerator {
 
     private Map<String, Object> ref(String key, Type type) {
         Map<String, Object> schema = new LinkedHashMap<>();
-        schema.put(REF, key.equals(rootKey) ? "#" : "#/" + DEFS + "/" + defName(key, type));
+        if (key.equals(rootKey)) {
+            schema.put(REF, "#");
+        } else {
+            // Escape the JSON Pointer token before encoding it as part of a URI fragment.
+            String token = defName(key, type).replace("~", "~0").replace("/", "~1");
+            String fragment = URLEncoder.encode(token, StandardCharsets.UTF_8).replace("+", "%20");
+            schema.put(REF, "#/" + DEFS + "/" + fragment);
+        }
         return schema;
     }
 

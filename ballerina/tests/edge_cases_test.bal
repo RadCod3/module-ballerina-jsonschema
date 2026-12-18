@@ -119,6 +119,28 @@ function testNullableAndOptionalFields() returns error? {
     });
 }
 
+type 'User\-Name record {|
+    string userName;
+|};
+
+type 'Path\/Node record {|
+    'Path\/Node[] childNodes;
+|};
+
+type EscapedTypes record {|
+    'User\-Name userInfo;
+    'Path\/Node rootNode;
+|};
+
+@test:Config
+function testEscapedTypeReferences() returns error? {
+    json schema = check generate(EscapedTypes, inlineRefs = true);
+    test:assertEquals(check schema.properties.userInfo.properties.userName, {"type": "string"});
+    test:assertEquals(check schema.properties.rootNode, {"$ref": "#/$defs/Path%7E1Node"});
+    test:assertEquals(check schema.\$defs.'Path\/Node.properties.childNodes.items,
+            {"$ref": "#/$defs/Path%7E1Node"});
+}
+
 @test:Config
 function testEscapedFieldNames() returns error? {
     map<json> schema = check generate(EscapedNames, includeSchemaUri = false);
