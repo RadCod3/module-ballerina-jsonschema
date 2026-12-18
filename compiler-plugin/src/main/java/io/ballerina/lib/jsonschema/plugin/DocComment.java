@@ -20,6 +20,7 @@ package io.ballerina.lib.jsonschema.plugin;
 
 import io.ballerina.compiler.syntax.tree.MetadataNode;
 import io.ballerina.compiler.syntax.tree.Node;
+import io.ballerina.runtime.api.utils.IdentifierUtils;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -137,6 +138,6 @@ record DocComment(String description, Map<String, String> parameters) {
     }
 
     static String unescapeIdentifier(String name) {
-        return name.startsWith("'") ? name.substring(1) : name;
+        return IdentifierUtils.unescapeBallerina(name.startsWith("'") ? name.substring(1) : name);
     }
 }

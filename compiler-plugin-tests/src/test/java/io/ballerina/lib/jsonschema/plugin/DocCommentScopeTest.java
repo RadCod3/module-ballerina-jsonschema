@@ -64,9 +64,9 @@ public class DocCommentScopeTest {
     public void testMissingImportIsAdded() {
         Assert.assertTrue(modified("main.bal", SCOPE).contains("import ballerina/jsonschema as jsonschema;"));
         String taken = modified("prefix_taken.bal", SCOPE);
-        Assert.assertTrue(taken.contains("import ballerina/jsonschema as jsonschema1;"), taken);
+        Assert.assertTrue(taken.contains("import ballerina/jsonschema as jsonschema2;"), taken);
         Assert.assertTrue(taken.contains(
-                "@jsonschema1:Description {value: \"A type in a file where the default prefix is taken.\"}"), taken);
+                "@jsonschema2:Description {value: \"A type in a file where the default prefix is taken.\"}"), taken);
     }
 
     @Test

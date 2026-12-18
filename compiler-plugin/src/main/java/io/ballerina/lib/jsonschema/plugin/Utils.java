@@ -81,7 +81,7 @@ final class Utils {
     static String availablePrefix(NodeList<ImportDeclarationNode> imports) {
         Set<String> used = new HashSet<>();
         for (ImportDeclarationNode importDeclaration : imports) {
-            used.add(importPrefix(importDeclaration));
+            used.add(DocComment.unescapeIdentifier(importPrefix(importDeclaration)));
         }
         String prefix = JSONSCHEMA_MODULE_NAME;
         for (int i = 1; used.contains(prefix); i++) {

@@ -19,6 +19,7 @@
 module io.ballerina.lib.jsonschema.plugin {
     requires io.ballerina.lang;
     requires io.ballerina.parser;
+    requires io.ballerina.runtime;
     requires io.ballerina.tools.api;
     exports io.ballerina.lib.jsonschema.plugin;
 }
