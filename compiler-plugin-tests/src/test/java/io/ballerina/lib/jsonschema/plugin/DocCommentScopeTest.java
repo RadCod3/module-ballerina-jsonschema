@@ -18,6 +18,8 @@
 
 package io.ballerina.lib.jsonschema.plugin;
 
+import io.ballerina.compiler.syntax.tree.FunctionDefinitionNode;
+import io.ballerina.compiler.syntax.tree.ModulePartNode;
 import io.ballerina.projects.Document;
 import io.ballerina.projects.DocumentId;
 import io.ballerina.projects.Module;
@@ -58,6 +60,9 @@ public class DocCommentScopeTest {
         String source = modified("main.bal", SCOPE);
         Assert.assertTrue(source.contains("@jsonschema:Description {value: \"An inline field in scope\"}"), source);
         Assert.assertFalse(source.contains("An inline field out of scope\"}"), source);
+        Assert.assertFalse(source.contains("Same name in a class\"}"), source);
+        Assert.assertFalse(source.contains("Local detail\"}"), source);
+        Assert.assertFalse(source.contains("@jsonschema:Default"), source);
     }
 
     @Test
@@ -96,8 +101,9 @@ public class DocCommentScopeTest {
             }
 
             @Override
-            public boolean includesFunction(Document document, String functionName) {
-                return functions.contains(functionName);
+            public boolean includesFunction(Document document, FunctionDefinitionNode function) {
+                return function.parent() instanceof ModulePartNode
+                        && functions.contains(function.functionName().text());
             }
         };
     }

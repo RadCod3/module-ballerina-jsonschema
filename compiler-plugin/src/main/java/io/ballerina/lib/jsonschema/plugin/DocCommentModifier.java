@@ -21,6 +21,7 @@ package io.ballerina.lib.jsonschema.plugin;
 import io.ballerina.compiler.api.SemanticModel;
 import io.ballerina.compiler.syntax.tree.AnnotationNode;
 import io.ballerina.compiler.syntax.tree.FunctionDefinitionNode;
+import io.ballerina.compiler.syntax.tree.FunctionSignatureNode;
 import io.ballerina.compiler.syntax.tree.MetadataNode;
 import io.ballerina.compiler.syntax.tree.NodeFactory;
 import io.ballerina.compiler.syntax.tree.NodeList;
@@ -74,12 +75,12 @@ class DocCommentModifier extends TreeModifier {
     }
 
     @Override
-    public FunctionDefinitionNode transform(FunctionDefinitionNode node) {
-        if (scope == null) {
+    public FunctionSignatureNode transform(FunctionSignatureNode node) {
+        if (scope == null || !(node.parent() instanceof FunctionDefinitionNode function)) {
             return super.transform(node);
         }
         boolean outer = inScope;
-        inScope = scope.includesFunction(document, DocComment.unescapeIdentifier(node.functionName().text()));
+        inScope = scope.includesFunction(document, function);
         try {
             return super.transform(node);
         } finally {

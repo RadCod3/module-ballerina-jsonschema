@@ -18,6 +18,7 @@
 
 package io.ballerina.lib.jsonschema.plugin;
 
+import io.ballerina.compiler.syntax.tree.FunctionDefinitionNode;
 import io.ballerina.projects.Document;
 
 /**
@@ -38,11 +39,11 @@ public interface DocCommentScope {
     boolean includesType(Document document, String typeName);
 
     /**
-     * Returns whether to annotate the fields of records written inline in a function's signature and body.
+     * Returns whether to annotate the fields of records written inline in a function's signature.
      *
-     * @param document     the document that defines the function
-     * @param functionName the unescaped function name
+     * @param document the document that defines the function
+     * @param function the current declaration, including its enclosing context via {@code parent()}
      * @return true to annotate them
      */
-    boolean includesFunction(Document document, String functionName);
+    boolean includesFunction(Document document, FunctionDefinitionNode function);
 }

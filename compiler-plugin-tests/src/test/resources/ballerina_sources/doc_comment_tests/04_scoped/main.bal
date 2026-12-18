@@ -17,7 +17,22 @@ type Excluded record {|
 function inScope(record {|
             # An inline field in scope
             int a;
-        |} arg) returns int => arg.a;
+        |} arg) returns int {
+    record {|
+        # Local detail
+        int value = 7;
+    |} localValue = {value: arg.a};
+    return localValue.value;
+}
+
+class Helper {
+    function inScope(record {|
+            # Same name in a class
+            int value;
+        |} arg) returns int => arg.value;
+}
+
+function invoke(function (int) returns int callback) returns int => callback(1);
 
 # A function out of scope.
 #
