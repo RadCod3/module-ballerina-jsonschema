@@ -151,13 +151,16 @@ type AnnotatedEscapedFields record {|
     int 'x\-y;
     @Meta {title: "A slash"}
     int 'a\/b;
+    @Description {value: "A code point"}
+    int 'c\u{2D}d;
 |};
 
 @test:Config
 function testEscapedFieldsKeepTheirAnnotations() returns error? {
     test:assertEquals((check generate(AnnotatedEscapedFields))["properties"], {
         "x-y": {"description": "A dash", "type": "integer"},
-        "a/b": {"title": "A slash", "type": "integer"}
+        "a/b": {"title": "A slash", "type": "integer"},
+        "c-d": {"description": "A code point", "type": "integer"}
     });
 }
 
