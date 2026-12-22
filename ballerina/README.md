@@ -54,7 +54,7 @@ Output:
 | Field | Default | Description |
 |---|---|---|
 | `includeSchemaUri` | `true` | Emit the `$schema` keyword |
-| `inlineRefs` | `false` | Inline named types instead of emitting them under `$defs` (recursive types always use `$defs`) |
+| `inlineRefs` | `false` | Inline named types instead of emitting them under `$defs` (recursive types, and schemas that would grow beyond 4,000 subschemas, always use `$defs`) |
 
 ## Type mapping
 

@@ -34,6 +34,7 @@ import io.ballerina.runtime.api.types.TupleType;
 import io.ballerina.runtime.api.types.Type;
 import io.ballerina.runtime.api.types.TypeTags;
 import io.ballerina.runtime.api.types.UnionType;
+import io.ballerina.runtime.api.utils.IdentifierUtils;
 import io.ballerina.runtime.api.utils.StringUtils;
 import io.ballerina.runtime.api.utils.TypeUtils;
 import io.ballerina.runtime.api.values.BMap;
@@ -71,7 +72,11 @@ public final class SchemaGenerator {
     private static final String ANY_OF = "anyOf";
     /** Anonymous types have names like {@code $anonType$_0} or {@code record {| string code; |}}. */
     private static final Pattern IDENTIFIER = Pattern.compile("[\\p{L}_][\\p{L}\\p{N}_]*");
+    /** Characters that only names like {@code record {| string code; |}} and {@code (T & readonly)} contain. */
+    private static final Pattern ANONYMOUS_RECORD = Pattern.compile("^$|^\\$anon|[{(\\[|&]");
     private static final String REGEXP_MODULE = "lang.regexp";
+    /** Inlining repeats a type at each use, so nested shared types can grow a schema exponentially. */
+    private static final int MAX_INLINE_SCHEMAS = 4000;
 
     private final boolean inlineRefs;
     /** Generated definitions, keyed by definition name. */
@@ -83,6 +88,7 @@ public final class SchemaGenerator {
     /** Named types found to be recursive. */
     private final Set<String> recursive = new HashSet<>();
     private String rootKey;
+    private int schemaCount;
 
     private SchemaGenerator(boolean inlineRefs) {
         this.inlineRefs = inlineRefs;
@@ -109,7 +115,12 @@ public final class SchemaGenerator {
 
     static Map<String, Object> generateSchema(Type type, boolean includeSchemaUri, boolean inlineRefs) {
         SchemaGenerator generator = new SchemaGenerator(inlineRefs);
-        Map<String, Object> body = generator.generateRoot(type);
+        Map<String, Object> body;
+        try {
+            body = generator.generateRoot(type);
+        } catch (InlineLimitException e) {
+            return generateSchema(type, includeSchemaUri, false);
+        }
         Map<String, Object> result = new LinkedHashMap<>();
         if (includeSchemaUri) {
             result.put("$schema", SCHEMA_URI);
@@ -140,8 +151,13 @@ public final class SchemaGenerator {
         int tag = type.getTag();
         // Type references always denote a definition, including names with escaped punctuation.
         // Only structural types need the anonymous-name heuristic.
-        boolean structural = tag == TypeTags.RECORD_TYPE_TAG || tag == TypeTags.UNION_TAG || tag == TypeTags.TUPLE_TAG;
-        if (tag != TypeTags.TYPE_REFERENCED_TYPE_TAG && !(structural && IDENTIFIER.matcher(type.getName()).matches())) {
+        boolean named = switch (tag) {
+            case TypeTags.TYPE_REFERENCED_TYPE_TAG -> true;
+            case TypeTags.RECORD_TYPE_TAG -> !ANONYMOUS_RECORD.matcher(type.getName()).find();
+            case TypeTags.UNION_TAG, TypeTags.TUPLE_TAG -> IDENTIFIER.matcher(type.getName()).matches();
+            default -> false;
+        };
+        if (!named) {
             return null;
         }
         Module module = type.getPackage();
@@ -223,6 +239,9 @@ public final class SchemaGenerator {
     }
 
     private Map<String, Object> buildStructural(Type type) {
+        if (inlineRefs && ++schemaCount > MAX_INLINE_SCHEMAS) {
+            throw new InlineLimitException();
+        }
         Map<String, Object> schema = new LinkedHashMap<>();
         switch (type.getTag()) {
             case TypeTags.INT_TAG -> schema.put(TYPE, "integer");
@@ -479,7 +498,9 @@ public final class SchemaGenerator {
 
     @SuppressWarnings("unchecked")
     private static BMap<BString, Object> fieldAnnotations(BMap<BString, Object> recordAnnotations, String field) {
-        Object value = Utils.get(recordAnnotations, FIELD_ANNOT_PREFIX + field);
+        // Annotations are keyed by the escaped spelling of a field name.
+        Object value = Utils.get(recordAnnotations,
+                FIELD_ANNOT_PREFIX + IdentifierUtils.escapeSpecialCharacters(field));
         return value == null ? ValueCreator.createMapValue() : (BMap<BString, Object>) value;
     }
 
@@ -580,5 +601,10 @@ public final class SchemaGenerator {
         if (value != null) {
             schema.put(keyword, Utils.toNode(value));
         }
+    }
+
+    /** Stops inlining, so that the schema is generated with {@code $defs} instead. */
+    private static final class InlineLimitException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
     }
 }
