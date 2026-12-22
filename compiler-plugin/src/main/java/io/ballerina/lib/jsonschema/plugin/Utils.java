@@ -22,10 +22,17 @@ import io.ballerina.compiler.syntax.tree.IdentifierToken;
 import io.ballerina.compiler.syntax.tree.ImportDeclarationNode;
 import io.ballerina.compiler.syntax.tree.ImportOrgNameNode;
 import io.ballerina.compiler.syntax.tree.ImportPrefixNode;
+import io.ballerina.compiler.syntax.tree.ModulePartNode;
+import io.ballerina.compiler.syntax.tree.ModuleXMLNamespaceDeclarationNode;
 import io.ballerina.compiler.syntax.tree.NodeFactory;
 import io.ballerina.compiler.syntax.tree.NodeList;
+import io.ballerina.compiler.syntax.tree.NodeVisitor;
 import io.ballerina.compiler.syntax.tree.SeparatedNodeList;
 import io.ballerina.compiler.syntax.tree.Token;
+import io.ballerina.compiler.syntax.tree.XMLNamespaceDeclarationNode;
+import io.ballerina.projects.Document;
+import io.ballerina.projects.DocumentId;
+import io.ballerina.projects.Module;
 
 import java.util.HashSet;
 import java.util.Optional;
@@ -41,6 +48,8 @@ final class Utils {
     static final String JSONSCHEMA_MODULE_NAME = "jsonschema";
     /** The prefix of an import that is only needed for its side effects (here, running the compiler plugin). */
     static final String UNUSED_PREFIX = "_";
+    /** The prefix of an import that a scoped task added, which tells it apart from one the user wrote. */
+    static final String GENERATED_PREFIX = "__jsonschema";
 
     private Utils() {
     }
@@ -75,19 +84,47 @@ final class Utils {
     }
 
     /**
-     * Returns a module prefix that isn't bound by any of the given imports: {@code jsonschema}, or else
-     * {@code jsonschema1}, {@code jsonschema2}, ...
+     * Returns a module prefix that the document can bind: the preferred one, or else the preferred one followed by
+     * {@code 1}, {@code 2}, ...
      */
-    static String availablePrefix(NodeList<ImportDeclarationNode> imports) {
+    static String availablePrefix(Document document, String preferred) {
         Set<String> used = new HashSet<>();
-        for (ImportDeclarationNode importDeclaration : imports) {
+        ModulePartNode root = document.syntaxTree().rootNode();
+        for (ImportDeclarationNode importDeclaration : root.imports()) {
             used.add(DocComment.unescapeIdentifier(importPrefix(importDeclaration)));
         }
-        String prefix = JSONSCHEMA_MODULE_NAME;
+        // An import can't share its prefix with an XML namespace declared in any file of the module.
+        Module module = document.module();
+        NodeVisitor namespaces = new NamespacePrefixCollector(used);
+        for (DocumentId documentId : module.documentIds()) {
+            module.document(documentId).syntaxTree().rootNode().accept(namespaces);
+        }
+        for (DocumentId documentId : module.testDocumentIds()) {
+            module.document(documentId).syntaxTree().rootNode().accept(namespaces);
+        }
+        String prefix = preferred;
         for (int i = 1; used.contains(prefix); i++) {
-            prefix = JSONSCHEMA_MODULE_NAME + i;
+            prefix = preferred + i;
         }
         return prefix;
+    }
+
+    private static final class NamespacePrefixCollector extends NodeVisitor {
+        private final Set<String> prefixes;
+
+        NamespacePrefixCollector(Set<String> prefixes) {
+            this.prefixes = prefixes;
+        }
+
+        @Override
+        public void visit(ModuleXMLNamespaceDeclarationNode node) {
+            node.namespacePrefix().ifPresent(prefix -> prefixes.add(DocComment.unescapeIdentifier(prefix.text())));
+        }
+
+        @Override
+        public void visit(XMLNamespaceDeclarationNode node) {
+            node.namespacePrefix().ifPresent(prefix -> prefixes.add(DocComment.unescapeIdentifier(prefix.text())));
+        }
     }
 
     /**

@@ -204,8 +204,9 @@ class DocCommentModifier extends TreeModifier {
     private boolean hasAnnotation(NodeList<AnnotationNode> annotations, String name) {
         for (AnnotationNode annotation : annotations) {
             if (annotation.annotReference() instanceof QualifiedNameReferenceNode qualifiedName
-                    && prefix.equals(qualifiedName.modulePrefix().text())
-                    && name.equals(qualifiedName.identifier().text())) {
+                    && DocComment.unescapeIdentifier(prefix).equals(
+                            DocComment.unescapeIdentifier(qualifiedName.modulePrefix().text()))
+                    && name.equals(DocComment.unescapeIdentifier(qualifiedName.identifier().text()))) {
                 return true;
             }
         }

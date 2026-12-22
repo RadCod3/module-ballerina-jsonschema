@@ -89,19 +89,20 @@ public class DocCommentModificationTask implements ModifierTask<SourceModifierCo
     static TextDocument modifyDocument(Document document, DocCommentScope scope) {
         ModulePartNode modulePartNode = document.syntaxTree().rootNode();
         Optional<ImportDeclarationNode> jsonSchemaImport = Utils.findJsonSchemaImport(modulePartNode.imports());
-        // Without a scope, only modules that import the library are annotated. With one, the caller decides, and
-        // a module without the import gets one under a prefix no other import binds.
+        // Without a scope, only documents whose author imports the library are annotated. With one, the caller
+        // decides, and a document without the import gets one.
         boolean missingImport = jsonSchemaImport.isEmpty();
-        if (missingImport && scope == null) {
+        if (scope == null && (missingImport
+                || Utils.importPrefix(jsonSchemaImport.get()).startsWith(Utils.GENERATED_PREFIX))) {
             return null;
         }
-        String prefix = missingImport ? Utils.availablePrefix(modulePartNode.imports())
+        String prefix = missingImport ? Utils.availablePrefix(document, Utils.GENERATED_PREFIX)
                 : Utils.importPrefix(jsonSchemaImport.get());
         // A module that only declares types imports the library with `as _` (a named import would be unused). The
         // generated annotations need a prefix, so the import gets one.
         boolean unnamedImport = !missingImport && Utils.UNUSED_PREFIX.equals(prefix);
         if (unnamedImport) {
-            prefix = Utils.availablePrefix(modulePartNode.imports());
+            prefix = Utils.availablePrefix(document, Utils.JSONSCHEMA_MODULE_NAME);
         }
         SemanticModel semanticModel = document.module().getCompilation().getSemanticModel();
         DocCommentModifier modifier = new DocCommentModifier(prefix, semanticModel, document, scope);
