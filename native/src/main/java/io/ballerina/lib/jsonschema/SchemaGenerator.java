@@ -498,10 +498,15 @@ public final class SchemaGenerator {
 
     @SuppressWarnings("unchecked")
     private static BMap<BString, Object> fieldAnnotations(BMap<BString, Object> recordAnnotations, String field) {
-        // Annotations are keyed by the escaped spelling of a field name.
-        Object value = Utils.get(recordAnnotations,
-                FIELD_ANNOT_PREFIX + IdentifierUtils.escapeSpecialCharacters(field));
-        return value == null ? ValueCreator.createMapValue() : (BMap<BString, Object>) value;
+        // Keys hold the name as spelled in the source, which can escape a character in several ways.
+        for (BString key : recordAnnotations.getKeys()) {
+            String name = key.getValue();
+            if (name.startsWith(FIELD_ANNOT_PREFIX) && field.equals(
+                    IdentifierUtils.unescapeBallerina(name.substring(FIELD_ANNOT_PREFIX.length())))) {
+                return (BMap<BString, Object>) recordAnnotations.get(key);
+            }
+        }
+        return ValueCreator.createMapValue();
     }
 
     /**
