@@ -1,5 +1,4 @@
-import ballerina/time as jsonschema1;
-import ballerina/io as 'jsonschema;
+import ballerina/io as '__jsonschema2;
 
 # A type in a file where the default prefix is taken.
 type Taken record {|
@@ -7,5 +6,5 @@ type Taken record {|
 |};
 
 function print() {
-    'jsonschema:println(jsonschema1:utcNow());
+    '__jsonschema2:println("taken");
 }

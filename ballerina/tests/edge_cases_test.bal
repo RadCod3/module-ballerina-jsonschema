@@ -141,6 +141,48 @@ function testEscapedTypeReferences() returns error? {
             {"$ref": "#/$defs/Path%7E1Node"});
 }
 
+@Description {value: "An escaped name."}
+type 'Dash\-Name record {|
+    int x;
+|};
+
+type AnnotatedEscapedFields record {|
+    @Description {value: "A dash"}
+    int 'x\-y;
+    @Meta {title: "A slash"}
+    int 'a\/b;
+|};
+
+@test:Config
+function testEscapedFieldsKeepTheirAnnotations() returns error? {
+    test:assertEquals((check generate(AnnotatedEscapedFields))["properties"], {
+        "x-y": {"description": "A dash", "type": "integer"},
+        "a/b": {"title": "A slash", "type": "integer"}
+    });
+}
+
+@test:Config
+function testEscapedRootTypeKeepsItsDescription() returns error? {
+    test:assertEquals(check (check generate('Dash\-Name)).description, "An escaped name.");
+}
+
+type Level0 record {| int x; |};
+type Level1 record {| Level0 a; Level0 b; Level0 c; Level0 d; |};
+type Level2 record {| Level1 a; Level1 b; Level1 c; Level1 d; |};
+type Level3 record {| Level2 a; Level2 b; Level2 c; Level2 d; |};
+type Level4 record {| Level3 a; Level3 b; Level3 c; Level3 d; |};
+type Level5 record {| Level4 a; Level4 b; Level4 c; Level4 d; |};
+type Level6 record {| Level5 a; Level5 b; Level5 c; Level5 d; |};
+
+@test:Config
+function testLargeInlineSchemasUseDefs() returns error? {
+    map<json> large = check generate(Level6, inlineRefs = true);
+    test:assertEquals(large, check generate(Level6));
+    test:assertEquals(check large.properties.a, {"$ref": "#/$defs/Level5"});
+    map<json> small = check generate(Level2, inlineRefs = true);
+    test:assertFalse(small.hasKey("$defs"));
+}
+
 @test:Config
 function testEscapedFieldNames() returns error? {
     map<json> schema = check generate(EscapedNames, includeSchemaUri = false);

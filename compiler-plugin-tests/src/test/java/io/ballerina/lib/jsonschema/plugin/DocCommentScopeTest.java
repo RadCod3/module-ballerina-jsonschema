@@ -45,33 +45,60 @@ public class DocCommentScopeTest {
     private static final Path DISTRIBUTION_PATH = Paths.get(System.getProperty("ballerina.home",
             Paths.get("../", "target", "ballerina-runtime").toString())).toAbsolutePath();
 
-    private static final DocCommentScope SCOPE = scope(Set.of("Included", "Taken", "Imported"), Set.of("inScope"));
+    private static final DocCommentScope SCOPE = scope(
+            Set.of("Included", "Taken", "Imported", "Unnamed", "Quoted"), Set.of("inScope"));
 
     @Test
     public void testOnlyScopedTypesAreAnnotated() {
         String source = modified("main.bal", SCOPE);
-        Assert.assertTrue(source.contains("@jsonschema:Description {value: \"A type in scope.\"}"), source);
-        Assert.assertTrue(source.contains("@jsonschema:Description {value: \"A field in scope\"}"), source);
+        Assert.assertTrue(source.contains("@__jsonschema2:Description {value: \"A type in scope.\"}"), source);
+        Assert.assertTrue(source.contains("@__jsonschema2:Description {value: \"A field in scope\"}"), source);
         Assert.assertFalse(source.contains("out of scope\"}"), source);
     }
 
     @Test
     public void testOnlyScopedFunctionsAreAnnotated() {
         String source = modified("main.bal", SCOPE);
-        Assert.assertTrue(source.contains("@jsonschema:Description {value: \"An inline field in scope\"}"), source);
+        Assert.assertTrue(source.contains("@__jsonschema2:Description {value: \"An inline field in scope\"}"), source);
         Assert.assertFalse(source.contains("An inline field out of scope\"}"), source);
         Assert.assertFalse(source.contains("Same name in a class\"}"), source);
         Assert.assertFalse(source.contains("Local detail\"}"), source);
-        Assert.assertFalse(source.contains("@jsonschema:Default"), source);
+        Assert.assertFalse(source.contains("@__jsonschema2:Default"), source);
     }
 
     @Test
     public void testMissingImportIsAdded() {
-        Assert.assertTrue(modified("main.bal", SCOPE).contains("import ballerina/jsonschema as jsonschema;"));
+        // `namespaces.bal` binds `__jsonschema` and `__jsonschema1`, which no other file of the module can reuse.
+        String source = modified("main.bal", SCOPE);
+        Assert.assertTrue(source.contains("import ballerina/jsonschema as __jsonschema2;"), source);
         String taken = modified("prefix_taken.bal", SCOPE);
-        Assert.assertTrue(taken.contains("import ballerina/jsonschema as jsonschema2;"), taken);
+        Assert.assertTrue(taken.contains("import ballerina/jsonschema as __jsonschema3;"), taken);
         Assert.assertTrue(taken.contains(
-                "@jsonschema2:Description {value: \"A type in a file where the default prefix is taken.\"}"), taken);
+                "@__jsonschema3:Description {value: \"A type in a file where the default prefix is taken.\"}"), taken);
+    }
+
+    @Test
+    public void testAddedImportDoesNotOptIntoTheUnscopedTask() {
+        Document document = load("main.bal");
+        Document annotated = document.modify().withContent(modified("main.bal", SCOPE)).apply();
+        Assert.assertNull(DocCommentModificationTask.modifyDocument(annotated, null));
+        Assert.assertNull(DocCommentModificationTask.modifyDocument(annotated, SCOPE));
+    }
+
+    @Test
+    public void testUnderscoreImportGetsAPrefix() {
+        String source = modified("underscore.bal", SCOPE);
+        Assert.assertTrue(source.contains("import ballerina/jsonschema as jsonschema;"), source);
+        Assert.assertTrue(source.contains("@jsonschema:Description {value: \"A type in a file with an `_` import.\"}"),
+                source);
+    }
+
+    @Test
+    public void testExistingDescriptionsWin() {
+        String source = modified("quoted_prefix.bal", SCOPE);
+        Assert.assertTrue(source.contains("@'js:Description {value: \"Mine\"}"), source);
+        Assert.assertFalse(source.contains("Not used\"}"), source);
+        Assert.assertTrue(source.contains("@js:Description {value: \"A documented field\"}"), source);
     }
 
     @Test
@@ -115,13 +142,17 @@ public class DocCommentScopeTest {
     }
 
     private static TextDocument modify(String fileName, DocCommentScope scope) {
+        return DocCommentModificationTask.modifyDocument(load(fileName), scope);
+    }
+
+    private static Document load(String fileName) {
         Environment environment = EnvironmentBuilder.getBuilder().setBallerinaHome(DISTRIBUTION_PATH).build();
         BuildProject project = BuildProject.load(ProjectEnvironmentBuilder.getBuilder(environment), PROJECT);
         Module module = project.currentPackage().getDefaultModule();
         for (DocumentId documentId : module.documentIds()) {
             Document document = module.document(documentId);
             if (document.name().equals(fileName)) {
-                return DocCommentModificationTask.modifyDocument(document, scope);
+                return document;
             }
         }
         throw new AssertionError("document not found: " + fileName);
